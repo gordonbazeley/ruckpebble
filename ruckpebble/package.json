@@ -53,7 +53,8 @@
       "last_activity_timestamp",
       "sim_steps_enabled",
       "sim_steps_spm",
-      "auto_pause_enabled"
+      "auto_pause_enabled",
+      "launch_music"
     ],
     "capabilities": [
       "configurable",

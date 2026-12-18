@@ -331,9 +331,30 @@
     });
   }
 
+  // Needs the Pebble phone app's Watch State plugin (2.0+) and LaunchApps permission.
+  function launchMusic() {
+    if (typeof Pebble.invokeAction !== 'function') {
+      console.log('launchMusic: Pebble.invokeAction unavailable');
+      return;
+    }
+    Pebble.invokeAction({
+      plugin: '00000000-0000-0000-0001-000000000007',
+      action: 'launch_app',
+      args: { uuid: '1f03293d-47af-4f28-b960-f2b02a6dd757' }
+    }).then(function(r) {
+      console.log('launchMusic:', r && r.ok ? r.text : (r && r.code));
+    }, function(err) {
+      console.log('launchMusic failed:', JSON.stringify(err));
+    });
+  }
+
   Pebble.addEventListener('appmessage', function(e) {
     var payload = (e && e.payload) ? e.payload : {};
     console.log('appmessage payload:', JSON.stringify(payload));
+    if (hasAny(payload, ['launch_music'])) {
+      launchMusic();
+      return;
+    }
     if (hasAny(payload, [
       'insert_timeline_pin',
       'lifetime_distance_m_total', 'lifetime_calories_total',

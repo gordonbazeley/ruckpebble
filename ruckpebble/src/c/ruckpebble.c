@@ -1554,14 +1554,43 @@ static void prv_ruck_prompt_discard(void) {
   window_stack_pop_all(true);
 }
 
+static bool s_music_exit_pending = false;
+
+static void prv_outbox_sent_handler(DictionaryIterator *iter, void *context) {
+  (void)iter;
+  (void)context;
+  if (s_music_exit_pending) {
+    s_music_exit_pending = false;
+    window_stack_pop_all(true);
+  }
+}
+
+// Asks the phone-side JS to launch the Music app, then exits like Watch once
+// the message is delivered. Falls back to a plain exit if it can't be sent.
+static void prv_launch_music(void) {
+  DictionaryIterator *iter = NULL;
+  if (app_message_outbox_begin(&iter) == APP_MSG_OK && iter) {
+    dict_write_int32(iter, MESSAGE_KEY_launch_music, 1);
+    dict_write_end(iter);
+    if (app_message_outbox_send() == APP_MSG_OK) {
+      s_music_exit_pending = true;
+      return;
+    }
+  }
+  window_stack_pop_all(true);
+}
+
 static void prv_ruck_prompt_select(void) {
   if (s_ruck_prompt_mode == RUCK_PROMPT_MODE_DOWN) {
-    // Order: Save, Watch, Discard. Watch exits to the watchface; deinit
+    // Order: Save, Watch, Music, Discard. Watch exits to the watchface; deinit
     // persists the session and the 1-minute wakeup brings the app back.
+    // Music asks the phone to open the Music app, then exits the same way.
     if (s_ruck_prompt_selected_row == 0) {
       prv_ruck_prompt_save();
     } else if (s_ruck_prompt_selected_row == 1) {
       window_stack_pop_all(true);
+    } else if (s_ruck_prompt_selected_row == 2) {
+      prv_launch_music();
     } else {
       prv_ruck_prompt_discard();
     }
@@ -1634,7 +1663,8 @@ static void prv_ruck_prompt_up_click_handler(ClickRecognizerRef recognizer, void
 static void prv_ruck_prompt_down_click_handler(ClickRecognizerRef recognizer, void *context) {
   (void)recognizer;
   (void)context;
-  int32_t max_row = (s_ruck_prompt_mode == RUCK_PROMPT_MODE_RESTORE) ? 1 : 2;
+  int32_t max_row = (s_ruck_prompt_mode == RUCK_PROMPT_MODE_RESTORE) ? 1 :
+                     (s_ruck_prompt_mode == RUCK_PROMPT_MODE_DOWN) ? 3 : 2;
   if (s_ruck_prompt_selected_row < max_row) {
     s_ruck_prompt_selected_row += 1;
   }
@@ -1680,7 +1710,7 @@ static void prv_ruck_prompt_layer_update_proc(Layer *layer, GContext *ctx) {
   const int16_t row_w = bounds.size.w - 2 * pad;
 
   static const char *k_titles_back[]    = { "Discard", "Save", "Resume" };
-  static const char *k_titles_down[]    = { "Save", "Watch", "Discard" };
+  static const char *k_titles_down[]    = { "Save", "Watch", "Music", "Discard" };
   static const char *k_titles_restore[] = { "Resume", "New" };
   static const char *k_titles_checkin[] = { "Resume", "Discard", "Save" };
   const char **titles;
@@ -1691,7 +1721,7 @@ static void prv_ruck_prompt_layer_update_proc(Layer *layer, GContext *ctx) {
   const int16_t heading_h = 30;
 
   if (s_ruck_prompt_mode == RUCK_PROMPT_MODE_DOWN) {
-    titles = k_titles_down; row_count = 3;
+    titles = k_titles_down; row_count = 4;
   } else if (s_ruck_prompt_mode == RUCK_PROMPT_MODE_RESTORE) {
     titles = k_titles_restore; row_count = 2;
   } else if (s_ruck_prompt_mode == RUCK_PROMPT_MODE_CHECKIN) {
@@ -1732,7 +1762,8 @@ static int32_t prv_ruck_prompt_row_for_touch_y(int16_t touch_y) {
   const int16_t row_h = 40;
   const int16_t row_span = row_h + 6;
   int16_t y_in_rows = touch_y - (pad + heading_h);
-  int32_t max_row = (s_ruck_prompt_mode == RUCK_PROMPT_MODE_RESTORE) ? 1 : 2;
+  int32_t max_row = (s_ruck_prompt_mode == RUCK_PROMPT_MODE_RESTORE) ? 1 :
+                     (s_ruck_prompt_mode == RUCK_PROMPT_MODE_DOWN) ? 3 : 2;
   int32_t row;
 
   if (y_in_rows < 0) {
@@ -2432,6 +2463,7 @@ static void prv_init(void) {
   app_message_register_inbox_received(prv_inbox_received_handler);
   app_message_register_inbox_dropped(prv_inbox_dropped_handler);
   app_message_register_outbox_failed(prv_outbox_failed_handler);
+  app_message_register_outbox_sent(prv_outbox_sent_handler);
   app_message_open(1024, 512);
   APP_LOG(APP_LOG_LEVEL_INFO, "App initialized, waiting for config updates");
 

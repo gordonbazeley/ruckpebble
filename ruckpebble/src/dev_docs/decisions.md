@@ -141,3 +141,9 @@ Decisions that aren't obvious from the code, with the reasoning behind them.
 **Why:** Stopping mid-ruck (traffic, water, a chat) shouldn't need a button press twice, and the idle minute shouldn't count toward duration or pace. The 5-step threshold avoids resuming on a fidget. The steps that trigger an auto-resume are kept and the pause ends when they started; previously they were dropped along with the ~10s health lag, losing ~20 steps and ~10s of active time per resume. (Originally manual pauses were exempt as explicit intent; changed Nov 14 2026 so auto resume covers them too when auto pause is on.)
 
 **Storage:** `auto_pause_enabled` is appended as the last `Settings` field so older, shorter persisted blobs load with the default; `APP_STATE_SCHEMA_VERSION` was not bumped because that wipes lifetime totals.
+
+## Music launch via phone-side plugin action
+
+**Decision:** Down > Music sends `launch_music` to the phone JS, which calls `Pebble.invokeAction({plugin: "00000000-0000-0000-0001-000000000007", action: "launch_app", args: {uuid: "1f03293d-47af-4f28-b960-f2b02a6dd757"}})`, then the watch exits like Watch (outbox-sent callback).
+
+**Why:** The firmware has no call to open another app; only the Pebble phone app (2.0+) Watch State plugin can. Needs the user to grant LaunchApps permission, and possibly manifestVersion 2. Untested on a real watch/phone (the emulator has no plugin); if nothing happens, check the `launchMusic` logs in `pebble logs`.

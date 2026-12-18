@@ -14,7 +14,7 @@ Schema version: **2**
 - Rucking screen shows: profile name, session pace, current pace (60s rolling), steps (session + today), current time, distance, heart rate, elapsed time, calories (ruck + walk comparison). Button-only (Up pause/resume, Down/Back menus) — no touch, to avoid accidental touches from sweat/rain during a ruck.
 - Pause / resume (up button)
 - Save/Resume/Discard prompt, shown in 4 cases, each with its own item order (see `dev_docs/architecture.md` § Ruck Prompt Modes) — buttons or tap a row:
-  - Down button pressed: Save, Watch (exit to watchface, ruck keeps going), Discard
+  - Down button pressed: Save, Watch (exit to watchface, ruck keeps going), Music (asks phone JS to open the Music app via the `Pebble.invokeAction` Watch State plugin `launch_app`, then exits like Watch), Discard
   - Back button pressed: Discard, Save, Resume
   - App not opened for 1 minute (wakeup-scheduled check-in): Resume, Discard, Save. With auto pause on, the wakeup goes straight back to the ruck screen instead.
   - No step-count change for 1 minute mid-ruck (stillness check-in): Resume, Discard, Save. Only when Auto pause and resume is off.
