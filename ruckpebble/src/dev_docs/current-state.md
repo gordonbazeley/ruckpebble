@@ -40,7 +40,7 @@ Schema version: **2**
 - Profile cards show ruck weight, terrain, grade summary; pencil button opens inline editor
 - Profile editor: name, pack weight (with unit suffix), grade, terrain dropdown
 - Calorie chart (Calories tab) shows estimated kcal/hr at four pace options for all 3 profiles + walking baseline
-- History tab: lifetime distance/calories + last ruck details (read-only), with "Log to Apple Health" and "Copy ruck data" buttons that hand the last ruck to the `Log Ruck` iOS Shortcut (untested on a real phone: the Pebble config webview may block the `shortcuts://` scheme, hence the clipboard fallback)
+- History tab: lifetime distance/calories + last ruck details (read-only)
 - Info (ⓘ) buttons on: Units, Ruck weight units, Grade (per profile), Terrain (per profile)
 - Save changes button hidden on Calories and History tabs (visible only on Profiles tab)
 - Calorie values ≥ 10,000 formatted with comma separator
@@ -98,3 +98,8 @@ Schema version: **2**
 - Heart rate shows `--` when no recent reading exists. App now requests a 1s HR sample period via `health_service_set_heart_rate_sample_period()` while subscribed (cancelled on unsubscribe/deinit) — without it, readings depended on the system's own sampling cadence regardless of the phone's "track HR in activities" setting (that setting only governs Workout-flagged sessions).
 - What's-new popup ("Down &gt; Watch leaves your ruck running" wording, `WHATS_NEW_ID`) intermittently not appearing on a real watch relaunch with a resumable session, despite the code path looking correct — under investigation with added `APP_LOG` around `prv_maybe_show_whats_new`. Current theory: the persisted "seen" flag gets written before the window is confirmed visible, so an earlier unnoticed/interrupted show burns it permanently for that ID.
 - `convertRuckWeightValues` in the settings page converts in-flight input field values when ruck weight unit changes, but `renderProfileList()` immediately rebuilds from `draftProfiles` (which already has the correct kg-tenths value), so `convertRuckWeightValues` is technically redundant. It's kept because removing it broke the live page (likely a timing or edge-case dependency not yet identified).
+
+## Added after 1.5 (unreleased)
+- App glance: launcher subtitle "Last: X km · N kcal" (`prv_update_app_glance`, set on save and at init).
+- Avg/max HR for a saved ruck from `health_service_get_minute_history` (`prv_capture_session_hr`); persisted (keys 21/22), sent as `last_activity_hr_avg/max`, shown in the timeline pin body.
+- Declared capabilities trimmed to `configurable`, `health`.

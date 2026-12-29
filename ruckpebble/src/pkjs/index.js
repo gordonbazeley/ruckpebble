@@ -10,6 +10,8 @@
   var KEY_LAST_ACTIVITY_PACE_SEC = 10027;
   var KEY_LAST_ACTIVITY_DURATION_SEC = 10028;
   var KEY_LAST_ACTIVITY_TIMESTAMP = 10029;
+  var KEY_LAST_ACTIVITY_HR_AVG = 10034;
+  var KEY_LAST_ACTIVITY_HR_MAX = 10035;
 
   var defaults = {
     weight_value: 800,
@@ -43,7 +45,9 @@
     last_activity_calories: 0,
     last_activity_pace_sec: 0,
     last_activity_duration_sec: 0,
-    last_activity_timestamp: 0
+    last_activity_timestamp: 0,
+    last_activity_hr_avg: 0,
+    last_activity_hr_max: 0
   };
   var s_waitingLifetimeCallback = null;
   var s_latestSettingsSnapshot = null;
@@ -140,6 +144,8 @@
     out.last_activity_pace_sec = parseInt(out.last_activity_pace_sec, 10) || 0;
     out.last_activity_duration_sec = parseInt(out.last_activity_duration_sec, 10) || 0;
     out.last_activity_timestamp = parseInt(out.last_activity_timestamp, 10) || 0;
+    out.last_activity_hr_avg = parseInt(out.last_activity_hr_avg, 10) || 0;
+    out.last_activity_hr_max = parseInt(out.last_activity_hr_max, 10) || 0;
     return out;
   }
 
@@ -288,6 +294,12 @@
       bodyLines.push('Pace: ' + Math.floor(paceSec / 60) + ':' + ('0' + (paceSec % 60)).slice(-2) + ' / km');
     }
 
+    var hrAvg = parseInt(activity.last_activity_hr_avg, 10) || 0;
+    var hrMax = parseInt(activity.last_activity_hr_max, 10) || 0;
+    if (hrAvg > 0) {
+      bodyLines.push('HR: avg ' + hrAvg + (hrMax > 0 ? ' \u00b7 max ' + hrMax : '') + ' bpm');
+    }
+
     var titleMin = Math.max(1, Math.round(durationSec / 60));
     var layout = { type: 'genericPin', title: 'Ruck: ' + titleMin + (titleMin === 1 ? ' minute' : ' minutes') };
     if (bodyLines.length) { layout.body = bodyLines.join('\n'); }
@@ -376,6 +388,8 @@
       s.last_activity_pace_sec = readIntFromPayload(payload, 'last_activity_pace_sec', KEY_LAST_ACTIVITY_PACE_SEC, s.last_activity_pace_sec || 0);
       s.last_activity_duration_sec = readIntFromPayload(payload, 'last_activity_duration_sec', KEY_LAST_ACTIVITY_DURATION_SEC, s.last_activity_duration_sec || 0);
       s.last_activity_timestamp = readIntFromPayload(payload, 'last_activity_timestamp', KEY_LAST_ACTIVITY_TIMESTAMP, s.last_activity_timestamp || 0);
+      s.last_activity_hr_avg = readIntFromPayload(payload, 'last_activity_hr_avg', KEY_LAST_ACTIVITY_HR_AVG, s.last_activity_hr_avg || 0);
+      s.last_activity_hr_max = readIntFromPayload(payload, 'last_activity_hr_max', KEY_LAST_ACTIVITY_HR_MAX, s.last_activity_hr_max || 0);
       var isNewSave = s.last_activity_timestamp > prevTimestamp && s.last_activity_timestamp > 0;
       var shouldInsertTimelinePin = (insertTimelinePinRequested || isNewSave) && s.last_activity_timestamp > 0;
       s = normalizeSettings(s);
@@ -388,7 +402,9 @@
         last_activity_calories: s.last_activity_calories,
         last_activity_pace_sec: s.last_activity_pace_sec,
         last_activity_duration_sec: s.last_activity_duration_sec,
-        last_activity_timestamp: s.last_activity_timestamp
+        last_activity_timestamp: s.last_activity_timestamp,
+        last_activity_hr_avg: s.last_activity_hr_avg,
+        last_activity_hr_max: s.last_activity_hr_max
       }));
       if (shouldInsertTimelinePin) {
         console.log('timeline pin requested, inserting timeline pin');
@@ -431,11 +447,15 @@
       merged.last_activity_pace_sec = incoming.last_activity_pace_sec;
       merged.last_activity_duration_sec = incoming.last_activity_duration_sec;
       merged.last_activity_timestamp = incoming.last_activity_timestamp;
+      merged.last_activity_hr_avg = incoming.last_activity_hr_avg;
+      merged.last_activity_hr_max = incoming.last_activity_hr_max;
     } else {
       merged.last_activity_distance_m = current.last_activity_distance_m;
       merged.last_activity_calories = current.last_activity_calories;
       merged.last_activity_pace_sec = current.last_activity_pace_sec;
       merged.last_activity_duration_sec = current.last_activity_duration_sec;
+      merged.last_activity_hr_avg = current.last_activity_hr_avg;
+      merged.last_activity_hr_max = current.last_activity_hr_max;
       merged.last_activity_timestamp = current.last_activity_timestamp;
     }
     s_latestSettingsSnapshot = normalizeSettings(merged);

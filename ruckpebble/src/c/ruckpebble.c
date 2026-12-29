@@ -68,6 +68,8 @@ enum {
   SESSION_RESUME_DAY_STEPS_PERSIST_KEY = 18,
   SESSION_RESUME_PAUSED_PERSIST_KEY    = 19,  // 1 = manually paused
   WHATS_NEW_SEEN_PERSIST_KEY           = 20,
+  LAST_ACTIVITY_HR_AVG_PERSIST_KEY     = 21,
+  LAST_ACTIVITY_HR_MAX_PERSIST_KEY     = 22,
 };
 
 // Bump WHATS_NEW_ID (and edit the text) to show the pop-up once after an update.
@@ -189,6 +191,8 @@ static int32_t s_last_activity_calories   = 0;
 static int32_t s_last_activity_pace_sec   = 0;
 static int32_t s_last_activity_duration_sec = 0;
 static int32_t s_last_activity_timestamp  = 0;
+static int32_t s_last_activity_hr_avg     = 0;
+static int32_t s_last_activity_hr_max     = 0;
 static int32_t s_session_pace_sec         = 0;
 static int32_t s_current_pace_sec         = 0;
 static int32_t s_current_spm              = 0;  // steps/min over trailing PACE_HISTORY_SECONDS window; drives round's cadence readout (no HR sensor there)
@@ -681,12 +685,85 @@ static void prv_send_lifetime_totals(bool insert_timeline_pin) {
   dict_write_int32(iter, MESSAGE_KEY_last_activity_pace_sec,   s_last_activity_pace_sec);
   dict_write_int32(iter, MESSAGE_KEY_last_activity_duration_sec, s_last_activity_duration_sec);
   dict_write_int32(iter, MESSAGE_KEY_last_activity_timestamp,  s_last_activity_timestamp);
+  dict_write_int32(iter, MESSAGE_KEY_last_activity_hr_avg,     s_last_activity_hr_avg);
+  dict_write_int32(iter, MESSAGE_KEY_last_activity_hr_max,     s_last_activity_hr_max);
   if (insert_timeline_pin) {
     dict_write_int32(iter, MESSAGE_KEY_insert_timeline_pin, 1);
   }
   dict_write_end(iter);
   result = app_message_outbox_send();
   APP_LOG(APP_LOG_LEVEL_INFO, "prv_send_lifetime_totals: send result=%d", (int)result);
+}
+
+
+// HR avg/max for the session from minute history (0 if unavailable).
+#define HR_HISTORY_MAX_MINUTES 720
+static void prv_capture_session_hr(time_t start, time_t end) {
+  s_last_activity_hr_avg = 0;
+  s_last_activity_hr_max = 0;
+  if (end <= start) {
+    return;
+  }
+  uint32_t minutes = (uint32_t)((end - start) / 60) + 1;
+  if (minutes > HR_HISTORY_MAX_MINUTES) {
+    minutes = HR_HISTORY_MAX_MINUTES;
+    start = end - (time_t)minutes * 60;
+  }
+  HealthMinuteData *data = malloc(minutes * sizeof(HealthMinuteData));
+  if (!data) {
+    return;
+  }
+  time_t t = start;
+  uint32_t got = health_service_get_minute_history(data, minutes, &t, &end);
+  int32_t sum = 0, n = 0, max = 0;
+  for (uint32_t i = 0; i < got; i++) {
+    if (data[i].is_invalid || data[i].heart_rate_bpm == 0) {
+      continue;
+    }
+    sum += data[i].heart_rate_bpm;
+    n++;
+    if (data[i].heart_rate_bpm > max) {
+      max = data[i].heart_rate_bpm;
+    }
+  }
+  free(data);
+  if (n > 0) {
+    s_last_activity_hr_avg = sum / n;
+    s_last_activity_hr_max = max;
+  }
+  APP_LOG(APP_LOG_LEVEL_INFO, "Session HR: avg=%ld max=%ld samples=%ld",
+          (long)s_last_activity_hr_avg, (long)s_last_activity_hr_max, (long)n);
+}
+
+// Launcher subtitle showing the last saved ruck.
+static void prv_glance_reload_cb(AppGlanceReloadSession *session, size_t limit, void *context) {
+  (void)context;
+  if (limit < 1 || s_last_activity_timestamp <= 0 || s_last_activity_distance_m <= 0) {
+    return;
+  }
+  char buf[48];
+  int32_t d = s_last_activity_distance_m;
+  if (prv_use_imperial_distance_units()) {
+    int32_t hundredths_mi = (int32_t)(((int64_t)d * 100 * 1000) / 1609344);
+    snprintf(buf, sizeof(buf), "Last: %ld.%02ld mi \u00b7 %ld kcal",
+             (long)(hundredths_mi / 100), (long)(hundredths_mi % 100), (long)s_last_activity_calories);
+  } else {
+    int32_t hundredths_km = d / 10;
+    snprintf(buf, sizeof(buf), "Last: %ld.%02ld km \u00b7 %ld kcal",
+             (long)(hundredths_km / 100), (long)(hundredths_km % 100), (long)s_last_activity_calories);
+  }
+  const AppGlanceSlice slice = {
+    .layout = { .icon = APP_GLANCE_SLICE_DEFAULT_ICON, .subtitle_template_string = buf },
+    .expiration_time = APP_GLANCE_SLICE_NO_EXPIRATION,
+  };
+  AppGlanceResult r = app_glance_add_slice(session, slice);
+  if (r != APP_GLANCE_RESULT_SUCCESS) {
+    APP_LOG(APP_LOG_LEVEL_WARNING, "app glance add_slice failed: %d", (int)r);
+  }
+}
+
+static void prv_update_app_glance(void) {
+  app_glance_reload(prv_glance_reload_cb, NULL);
 }
 
 static void prv_commit_session_totals(const char *reason) {
@@ -1887,6 +1964,10 @@ static void prv_save_ruck(void) {
   persist_write_int(LAST_ACTIVITY_PACE_SEC_PERSIST_KEY,   s_last_activity_pace_sec);
   persist_write_int(LAST_ACTIVITY_DURATION_SEC_PERSIST_KEY, s_last_activity_duration_sec);
   persist_write_int(LAST_ACTIVITY_TIMESTAMP_PERSIST_KEY,  s_last_activity_timestamp);
+  prv_capture_session_hr(s_start_time, now);
+  persist_write_int(LAST_ACTIVITY_HR_AVG_PERSIST_KEY, s_last_activity_hr_avg);
+  persist_write_int(LAST_ACTIVITY_HR_MAX_PERSIST_KEY, s_last_activity_hr_max);
+  prv_update_app_glance();
   // Commit session to lifetime totals
   prv_commit_session_totals("save");
   // Proactively push last activity + lifetime totals to phone JS
@@ -2419,6 +2500,13 @@ static void prv_init(void) {
   if (persist_exists(LAST_ACTIVITY_TIMESTAMP_PERSIST_KEY)) {
     s_last_activity_timestamp = persist_read_int(LAST_ACTIVITY_TIMESTAMP_PERSIST_KEY);
   }
+  if (persist_exists(LAST_ACTIVITY_HR_AVG_PERSIST_KEY)) {
+    s_last_activity_hr_avg = persist_read_int(LAST_ACTIVITY_HR_AVG_PERSIST_KEY);
+  }
+  if (persist_exists(LAST_ACTIVITY_HR_MAX_PERSIST_KEY)) {
+    s_last_activity_hr_max = persist_read_int(LAST_ACTIVITY_HR_MAX_PERSIST_KEY);
+  }
+  prv_update_app_glance();
 
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers) {

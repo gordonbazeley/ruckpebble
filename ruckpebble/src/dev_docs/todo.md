@@ -14,6 +14,12 @@ Before the next ponytail-style cleanup, test the settings page end-to-end on the
 
 ## Features
 
+### HR zone alert
+Use `health_service_register_metric_alert(HealthMetricHeartRateBPM, …)` to buzz when HR crosses a user-set threshold (needs a max-HR setting + message key).
+
+### Event-driven HR
+Handle `HealthEventHeartRateUpdate` in `prv_health_handler` so HR refreshes on new readings instead of waiting for the next tick.
+
 ### More than 3 profiles
 Currently hardcoded as 3 everywhere. Least-invasive approach:
 
@@ -85,9 +91,6 @@ The current `settings_about_you.png` screenshot shows the full settings page wit
 ---
 
 ## Infrastructure
-
-### Ruck history log and bulk export for Apple Health
-Only the last ruck and lifetime totals are stored. Add a capped `ruck_log_v1` array in phone localStorage (appended in the `appmessage` handler when `isNewSave`), pass it to the config page, add an "Export rucks" JSON download, and wrap the `Log Ruck` Shortcut in a repeat-with-each for backfill. Check URL size limits when passing the log to the settings page.
 
 ### GitHub Actions for build
 Done: a workflow in `.github/workflows/` builds the pbw and publishes it to a rolling "latest" release.

@@ -124,13 +124,11 @@ Decisions that aren't obvious from the code, with the reasoning behind them.
 
 ---
 
-## Rucks reach Apple Health via an iOS Shortcut, not the watchapp
+## Not writing rucks to Apple Health
 
-**Decision:** The settings page hands the last ruck to an iOS Shortcut (`Log Ruck`, "Log Workout" action) by `shortcuts://` link or clipboard. The app does not write to Apple Health itself.
+**Decision:** The app does not send rucks to Apple Health. A short-lived Shortcut hand-off (History tab buttons passing the last ruck to a `Log Ruck` iOS Shortcut) was added in f622401 and removed again; see git history if it is wanted back.
 
-**Why:** The Core Devices/Pebble phone app syncs steps, heart rate, sleep and exercise sessions to Apple Health one way, but exercise sessions come only from PebbleOS-created activity overlays (`Walk`, `Run`, `OpenWorkout`: the built-in Workout app and auto-detected walks). `workout_service_start_workout` is only called by that system app, and the SDK `health_service` is read-only, so a third-party watchapp cannot create a session. The written record also has only start, end and type, no distance or calories. A Shortcut needs no Xcode or developer account and keeps distance, duration and kcal.
-
-**Consequences:** One tap per ruck. Pebble may also auto-log a "Walk" for the same window, so Apple Health can show a duplicate. A history log and bulk export (to backfill) is not built; see todo.md.
+**Why it isn't done in the watchapp:** The Pebble phone app syncs steps, heart rate and sleep to Apple Health, but exercise sessions only come from PebbleOS-created activity overlays (the built-in Workout app and auto-detected walks). The SDK `health_service` is read-only, so a third-party watchapp cannot create a session.
 
 ---
 
@@ -147,3 +145,11 @@ Decisions that aren't obvious from the code, with the reasoning behind them.
 **Decision:** Down > Music sends `launch_music` to the phone JS, which calls `Pebble.invokeAction({plugin: "00000000-0000-0000-0001-000000000007", action: "launch_app", args: {uuid: "1f03293d-47af-4f28-b960-f2b02a6dd757"}})`, then the watch exits like Watch (outbox-sent callback).
 
 **Why:** The firmware has no call to open another app; only the Pebble phone app (2.0+) Watch State plugin can. Needs the user to grant LaunchApps permission, and possibly manifestVersion 2. Untested on a real watch/phone (the emulator has no plugin); if nothing happens, check the `launchMusic` logs in `pebble logs`.
+
+---
+
+## Capabilities: configurable + health only
+
+**Decision:** `package.json` declares `["configurable","health"]`. `timeline` was removed and `location` is not declared.
+
+**Why:** The SDK schema only accepts `location | configurable | health`; `timeline` isn't valid. Timeline pins are inserted from phone JS, so the watch needs no capability. The app has no GPS (distance = steps × stride), so `location` would be an unneeded permission prompt.

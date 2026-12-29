@@ -54,11 +54,12 @@
       "sim_steps_enabled",
       "sim_steps_spm",
       "auto_pause_enabled",
-      "launch_music"
+      "launch_music",
+      "last_activity_hr_avg",
+      "last_activity_hr_max"
     ],
     "capabilities": [
       "configurable",
-      "timeline",
       "health"
     ],
     "resources": {
